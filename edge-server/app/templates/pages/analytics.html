@@ -1,0 +1,316 @@
+{% extends "layout.html" %}
+{% from "macros.html" import card_title, empty %}
+{% block title %}Analytics{% endblock %}
+{% block heading %}Data analytics{% endblock %}
+{% block subheading %}Every sensor reading in the data storage, by period and sensor; edge-analytics flags, alerts, irrigation advice and flight telemetry{% endblock %}
+{% block head %}
+<script defer src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='vendor/chartjs/chartjs-adapter-date-fns.bundle.min.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1600px] space-y-4" x-data="analytics">
+
+    {# ── sensor-data filters ─────────────────────────────────────────── #}
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="card-body gap-3 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="grid size-10 place-items-center rounded-box bg-primary/10 text-primary"><i class="fa-solid fa-filter"></i></div>
+                    <div>
+                        <h2 class="font-semibold">Sensor data</h2>
+                        <p class="text-xs text-base-content/60" x-text="storageLabel"></p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button class="btn btn-ghost btn-sm" @click="loadData" :disabled="loading" title="Load the selection again"><i class="fa-solid fa-rotate" :class="loading ? 'animate-spin' : ''"></i>Refresh</button>
+                    <a class="btn btn-primary btn-sm" :href="exportUrl" download><i class="fa-solid fa-file-csv"></i>Export CSV</a>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-end gap-3">
+                <label class="flex flex-col gap-1 text-xs text-base-content/60">Period
+                    <select class="select select-sm w-48" x-model="period" @change="periodChanged" aria-label="Period">
+                        <option value="all">All data</option>
+                        <option value="day">One day</option>
+                        <option value="range">Date range</option>
+                        <option value="24h">Last 24 hours</option>
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
+                        <option value="flight">During a flight</option>
+                    </select>
+                </label>
+                <div class="flex flex-col gap-1 text-xs text-base-content/60" x-show="period === 'day'" x-cloak>Day
+                    <div class="join">
+                        <button class="btn btn-sm join-item" @click="prevDay" :disabled="!canPrevDay" aria-label="Previous day"><i class="fa-solid fa-chevron-left"></i></button>
+                        <input class="input input-sm join-item w-40" type="date" x-model="day" :min="minDate" :max="maxDate" @change="loadData" aria-label="Day">
+                        <button class="btn btn-sm join-item" @click="nextDay" :disabled="!canNextDay" aria-label="Next day"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                </div>
+                <label class="flex flex-col gap-1 text-xs text-base-content/60" x-show="period === 'range'" x-cloak>From
+                    <input class="input input-sm w-40" type="date" x-model="rangeFrom" :min="minDate" :max="maxDate" @change="loadData" aria-label="From">
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-base-content/60" x-show="period === 'range'" x-cloak>To (inclusive)
+                    <input class="input input-sm w-40" type="date" x-model="rangeTo" :min="minDate" :max="maxDate" @change="loadData" aria-label="To">
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-base-content/60" x-show="period === 'flight'" x-cloak>Flight
+                    <select class="select select-sm w-72" x-model="flightId" @change="loadData" aria-label="Flight">
+                        <template x-for="f in flights" :key="f.id"><option :value="flightKey(f)" x-text="flightLabel(f)"></option></template>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-base-content/60">Sensor
+                    <select class="select select-sm w-44" x-model="sensorId" @change="loadData" aria-label="Sensor">
+                        <option value="">All sensors</option>
+                        <template x-for="s in sensors" :key="s.id"><option :value="sensorKey(s)" x-text="s.name"></option></template>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-1 text-xs text-base-content/60">Quality
+                    <select class="select select-sm w-48" x-model="quality" @change="loadData" aria-label="Quality">
+                        <option value="valid">Good and suspect</option>
+                        <option value="good">Good only</option>
+                        <option value="all">All, including invalid</option>
+                    </select>
+                </label>
+            </div>
+            <p class="text-xs text-base-content/60" x-show="period === 'flight' && flights.length === 0" x-cloak>No flights recorded yet.</p>
+        </div>
+    </section>
+
+    <div class="stats stats-vertical w-full border border-base-300 bg-base-100 shadow-sm sm:stats-horizontal">
+        <div class="stat"><div class="stat-title">Readings</div><div class="stat-value text-2xl" x-text="count(info.total)"></div><div class="stat-desc" x-text="bucketLabel"></div></div>
+        <div class="stat"><div class="stat-title">Sensors</div><div class="stat-value text-2xl" x-text="summary.length"></div><div class="stat-desc" x-text="flaggedLabel"></div></div>
+        <div class="stat"><div class="stat-title">Period shown</div><div class="stat-value truncate text-lg" x-text="periodLabel"></div><div class="stat-desc">click a chart to open that day</div></div>
+        <div class="stat"><div class="stat-title">Alerts in the period</div><div class="stat-value text-2xl" x-text="alertsTotal"></div><div class="stat-desc" x-text="openAlerts + ' awaiting review'"></div></div>
+    </div>
+
+    <p class="flex items-center gap-2 text-xs text-base-content/60"><span class="status status-error"></span>red points = flagged by edge analytics</p>
+    <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+        <h2 class="card-title text-base"><i class="fa-solid fa-temperature-half text-accent"></i>Temperature (°C)</h2>
+        <div class="relative h-64"><canvas x-ref="temp"></canvas></div>
+        <p class="text-center text-xs text-base-content/50" x-show="empty.temp">No temperature readings in this selection</p>
+    </div></section>
+    <div class="grid gap-4 lg:grid-cols-2">
+        <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+            <h2 class="card-title text-base"><i class="fa-solid fa-droplet text-info"></i>Humidity (%)</h2>
+            <div class="relative h-60"><canvas x-ref="hum"></canvas></div>
+            <p class="text-center text-xs text-base-content/50" x-show="empty.hum">No humidity readings in this selection</p>
+        </div></section>
+        <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+            <h2 class="card-title text-base"><i class="fa-solid fa-gauge text-secondary"></i>Pressure (hPa)</h2>
+            <div class="relative h-60"><canvas x-ref="pres"></canvas></div>
+            <p class="text-center text-xs text-base-content/50" x-show="empty.pres">No pressure readings in this selection</p>
+        </div></section>
+    </div>
+
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="border-b border-base-300 px-4 py-3">{{ card_title('fa-table-list', 'Summary per sensor') }}</div>
+        <div class="overflow-x-auto">
+            <table class="table table-sm">
+                <thead><tr><th>Sensor</th><th>Readings</th><th>Flagged</th><th>From</th><th>To</th><th>Temperature min / avg / max</th><th>Humidity min / avg / max</th><th>Pressure min / avg / max</th></tr></thead>
+                <tbody>
+                    <template x-for="s in summary" :key="s.sensor_id">
+                        <tr><td class="font-medium"><span class="mr-2 inline-block size-2.5 rounded-full" :style="swatch(s.sensor_id)"></span><span x-text="s.sensor"></span></td>
+                            <td x-text="count(s.readings)"></td><td x-text="s.flagged"></td>
+                            <td class="whitespace-nowrap text-xs" x-text="dateTime(s.first)"></td><td class="whitespace-nowrap text-xs" x-text="dateTime(s.last)"></td>
+                            <td class="whitespace-nowrap font-mono text-xs" x-text="triple(s.temperature, 1, ' °C')"></td>
+                            <td class="whitespace-nowrap font-mono text-xs" x-text="triple(s.humidity, 1, ' %')"></td>
+                            <td class="whitespace-nowrap font-mono text-xs" x-text="triple(s.pressure, 1, ' hPa')"></td></tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-inbox', 'No readings in this selection', 'summary.length === 0') }}
+        </div>
+    </section>
+
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 px-4 py-3">
+            {{ card_title('fa-database', 'Readings') }}
+            <div class="flex flex-wrap items-center gap-3 text-xs">
+                <label class="flex cursor-pointer items-center gap-2"><input type="checkbox" class="toggle toggle-sm toggle-error" x-model="flaggedOnly" @change="reloadRows">Flagged only</label>
+                <select class="select select-xs w-32" x-model="order" @change="reloadRows" aria-label="Order"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
+                <select class="select select-xs w-28" x-model.number="perPage" @change="reloadRows" aria-label="Rows per page"><option value="50">50 rows</option><option value="100">100 rows</option><option value="250">250 rows</option></select>
+            </div>
+        </div>
+        <div class="max-h-[32rem] overflow-auto">
+            <table class="table table-sm table-pin-rows">
+                <thead><tr><th>Time</th><th>Sensor</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Quality</th><th>Flags</th></tr></thead>
+                <tbody>
+                    <template x-for="r in rows" :key="r.id">
+                        <tr><td class="whitespace-nowrap text-xs" x-text="dateTime(r.recorded_at)"></td><td class="font-medium" x-text="r.sensor_name"></td>
+                            <td x-text="num(r.temperature, 2, ' °C')"></td><td x-text="num(r.humidity, 2, ' %')"></td><td x-text="num(r.pressure, 1, ' hPa')"></td>
+                            <td><span class="badge badge-xs badge-soft" :class="qualityBadge(r.quality)" x-text="r.quality"></span></td>
+                            <td><template x-for="f in flagList(r)" :key="f"><span class="badge badge-error badge-soft badge-xs mr-1 font-mono" x-text="f"></span></template></td></tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-inbox', 'No readings in this selection', 'rows.length === 0') }}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-base-300 px-4 py-2 text-xs text-base-content/60">
+            <span x-text="rowsLabel"></span>
+            <div class="join">
+                <button class="btn btn-xs join-item" @click="firstPage" :disabled="page <= 1" aria-label="First page"><i class="fa-solid fa-angles-left"></i></button>
+                <button class="btn btn-xs join-item" @click="prevPage" :disabled="page <= 1" aria-label="Previous page"><i class="fa-solid fa-angle-left"></i></button>
+                <span class="btn btn-xs join-item pointer-events-none" x-text="'Page ' + page + ' of ' + pages"></span>
+                <button class="btn btn-xs join-item" @click="nextPage" :disabled="page >= pages" aria-label="Next page"><i class="fa-solid fa-angle-right"></i></button>
+                <button class="btn btn-xs join-item" @click="lastPage" :disabled="page >= pages" aria-label="Last page"><i class="fa-solid fa-angles-right"></i></button>
+            </div>
+        </div>
+    </section>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+        <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+            {{ card_title('fa-faucet-drip', 'Irrigation advisory') }}
+            <template x-if="advisory">
+                <div class="space-y-3">
+                    <div role="alert" class="alert alert-info alert-soft text-sm"><i class="fa-solid fa-circle-info"></i><span x-text="advisory.advice"></span></div>
+                    <div class="grid grid-cols-2 gap-2 text-sm">
+                        <div class="rounded-box bg-base-200 p-2.5"><p class="text-xs text-base-content/60">ET₀</p><p class="font-mono font-semibold" x-text="num(advisory.et0_mm_day, 2, ' mm/d')"></p></div>
+                        <div class="rounded-box bg-base-200 p-2.5"><p class="text-xs text-base-content/60" x-text="'ETc (Kc ' + advisory.kc + ')'"></p><p class="font-mono font-semibold" x-text="num(advisory.etc_mm_day, 2, ' mm/d')"></p></div>
+                        <div class="rounded-box bg-base-200 p-2.5"><p class="text-xs text-base-content/60">T min / max</p><p class="font-mono font-semibold" x-text="num(advisory.tmin, 1) + ' / ' + num(advisory.tmax, 1, ' °C')"></p></div>
+                        <div class="rounded-box bg-base-200 p-2.5"><p class="text-xs text-base-content/60">VPD</p><p class="font-mono font-semibold" x-text="num(advisory.vpd_kpa, 2, ' kPa')"></p></div>
+                    </div>
+                    <p class="text-xs text-base-content/60" x-text="advisory.method + ' · ' + advisory.samples + ' readings, last 24 h'"></p>
+                </div>
+            </template>
+            {{ empty('fa-hourglass-half', 'Not enough data in the last 24 h', 'advisoryLoaded && !advisory') }}
+        </div></section>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm lg:col-span-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3">
+                {{ card_title('fa-bell', 'Alerts in the period') }}
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                    <span class="text-xs text-base-content/60" x-show="alertsTotal" x-text="alertsLabel"></span>
+                    <div class="join" x-show="openAlerts > 0" x-cloak>
+                        <button class="btn btn-success btn-xs join-item" :disabled="reviewing" @click="reviewAll('valid')" title="Confirm every alert of this selection that awaits review"><i class="fa-solid fa-check-double"></i>Confirm all</button>
+                        <button class="btn btn-ghost btn-xs join-item" :disabled="reviewing" @click="reviewAll('false_alarm')" title="Mark every alert of this selection that awaits review as a false alarm"><i class="fa-solid fa-xmark"></i>False alarm all</button>
+                    </div>
+                    <button class="btn btn-ghost btn-xs" x-show="reviewedAlerts > 0" x-cloak :disabled="reviewing" @click="reopenAll" title="Every reviewed alert of this selection awaits review again"><i class="fa-solid fa-rotate-left"></i>Undo reviews</button>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 border-b border-base-300 px-4 py-2" x-show="alertKinds.length > 0" x-cloak>
+                <button class="btn btn-xs" :class="alertKind === '' ? 'btn-primary' : 'btn-ghost'" @click="setAlertKind('')" x-text="'All conditions · ' + kindsTotal"></button>
+                <template x-for="k in alertKinds" :key="k.kind">
+                    <button class="btn btn-xs" :class="alertKind === k.kind ? 'btn-primary' : 'btn-ghost'" @click="setAlertKind(k.kind)" x-text="k.title + ' · ' + k.count"></button>
+                </template>
+            </div>
+            <ul class="max-h-[32rem] divide-y divide-base-200 overflow-y-auto">
+                <template x-for="g in alertGroups" :key="g.key">
+                    <li>
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-base-200/60">
+                            <button class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-left" @click="toggleGroup(g)" :aria-expanded="isOpenGroup(g)">
+                                <i class="fa-solid fa-chevron-right w-3 text-xs transition-transform" :class="isOpenGroup(g) ? 'rotate-90' : ''"></i>
+                                <span class="badge badge-sm badge-soft" :class="severityBadge(g.severity)" x-text="g.severity"></span>
+                                <span class="font-medium" x-text="g.title"></span>
+                                <span class="text-xs text-base-content/60" x-text="g.dayLabel"></span>
+                                <span class="text-xs text-base-content/60" x-text="groupSummary(g)"></span>
+                            </button>
+                            <div class="join shrink-0">
+                                <button class="btn btn-success btn-xs join-item" x-show="groupOpen(g) > 0" :disabled="reviewing" @click="reviewGroup(g, 'valid')" title="Confirm the alerts of this group that await review"><i class="fa-solid fa-check"></i>Confirm</button>
+                                <button class="btn btn-ghost btn-xs join-item" x-show="groupOpen(g) > 0" :disabled="reviewing" @click="reviewGroup(g, 'false_alarm')" title="Mark the alerts of this group that await review as false alarms"><i class="fa-solid fa-xmark"></i>False alarm</button>
+                                <button class="btn btn-ghost btn-xs join-item" x-show="groupReviewed(g) > 0" :disabled="reviewing" @click="reopenGroup(g)" title="The reviewed alerts of this group await review again"><i class="fa-solid fa-rotate-left"></i>Undo</button>
+                            </div>
+                        </div>
+                        <ul class="divide-y divide-base-200 bg-base-200/30" x-show="isOpenGroup(g)" x-cloak>
+                            <template x-for="a in g.alerts" :key="a.id">
+                                <li class="flex flex-wrap items-start justify-between gap-3 py-2.5 pl-11 pr-4 sm:flex-nowrap" :class="a.feedback ? 'opacity-70' : ''">
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-medium" x-text="a.sensor_name || 'Field'"></span>
+                                            <span class="text-xs text-base-content/50" x-text="dateTime(a.created_at)"></span>
+                                        </div>
+                                        <p class="mt-0.5 text-sm" x-text="a.message"></p>
+                                        <p class="mt-0.5 text-xs text-base-content/60" x-show="a.recommendation"><i class="fa-solid fa-lightbulb mr-1 text-warning"></i><span x-text="a.recommendation"></span></p>
+                                    </div>
+                                    <div class="flex shrink-0 items-center gap-1">
+                                        <div class="join" x-show="!a.feedback">
+                                            <button class="btn btn-success btn-xs join-item" @click="review(a, 'valid')"><i class="fa-solid fa-check"></i>Confirm</button>
+                                            <button class="btn btn-ghost btn-xs join-item" @click="review(a, 'false_alarm')"><i class="fa-solid fa-xmark"></i>False alarm</button>
+                                        </div>
+                                        <span class="badge badge-sm badge-soft" x-show="a.feedback" :class="a.feedback === 'valid' ? 'badge-success' : 'badge-ghost'" x-text="a.feedback === 'valid' ? 'confirmed' : 'false alarm'"></span>
+                                        <button class="btn btn-ghost btn-xs" x-show="a.feedback" @click="reopen(a)" title="This alert awaits review again"><i class="fa-solid fa-rotate-left"></i>Undo</button>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                    </li>
+                </template>
+            </ul>
+            {{ empty('fa-circle-check', 'No alerts in this selection', 'alerts.length === 0') }}
+        </section>
+    </div>
+
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="flex items-center justify-between border-b border-base-300 px-4 py-3">
+            {{ card_title('fa-tower-broadcast', 'Latest sensor readings') }}
+            <span class="text-xs text-base-content/60" x-show="latest.length" x-text="plural(latest.length, 'sensor')"></span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="table table-sm">
+                <thead><tr><th>Sensor</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Quality</th><th>Time</th></tr></thead>
+                <tbody>
+                    <template x-for="r in latest" :key="r.id">
+                        <tr><td class="font-medium" x-text="r.sensor_name"></td><td x-text="num(r.temperature, 1, ' °C')"></td><td x-text="num(r.humidity, 1, ' %')"></td>
+                            <td x-text="num(r.pressure, 1, ' hPa')"></td><td><span class="badge badge-xs badge-soft" :class="qualityBadge(r.quality)" x-text="r.quality"></span></td>
+                            <td class="whitespace-nowrap text-xs text-base-content/60" x-text="dateTime(r.recorded_at)"></td></tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-inbox', 'No readings yet', 'latest.length === 0') }}
+        </div>
+    </section>
+
+    {# ── flight telemetry ───────────────────────────────────────────── #}
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="card-body flex-row flex-wrap items-center justify-between gap-4 p-4">
+            <div class="flex items-center gap-3">
+                <div class="grid size-10 place-items-center rounded-box bg-primary/10 text-primary"><i class="fa-solid fa-helicopter"></i></div>
+                <div>
+                    <h2 class="font-semibold">Flight telemetry</h2>
+                    <p class="text-xs text-base-content/60">The connected drone (refreshes) or a recorded flight</p>
+                </div>
+            </div>
+            <select class="select select-sm w-full sm:w-80" x-model="target" @change="loadTarget" aria-label="Telemetry target">
+                <option value="live">Live connected drone (refreshes)</option>
+                <template x-for="f in flights" :key="f.id"><option :value="flightKey(f)" x-text="flightLabel(f)"></option></template>
+            </select>
+        </div>
+    </section>
+
+    <div class="stats stats-vertical w-full border border-base-300 bg-base-100 shadow-sm sm:stats-horizontal">
+        <div class="stat"><div class="stat-title" x-text="stats.label"></div><div class="stat-value truncate text-2xl" x-text="stats.value"></div></div>
+        <div class="stat"><div class="stat-title">Distance flown</div><div class="stat-value text-2xl" x-text="stats.distance"></div></div>
+        <div class="stat"><div class="stat-title">Flight time</div><div class="stat-value text-2xl" x-text="stats.time"></div></div>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+        <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+            {{ card_title('fa-chart-line', 'Altitude profile') }}
+            <div class="relative h-64"><canvas x-ref="alt"></canvas></div>
+            <p class="text-center text-xs text-base-content/50" x-show="!hasTelemetry">No telemetry for this target</p>
+        </div></section>
+        <section class="card border border-base-300 bg-base-100 shadow-sm"><div class="card-body p-4">
+            {{ card_title('fa-battery-three-quarters', 'Battery profile') }}
+            <div class="relative h-64"><canvas x-ref="batt"></canvas></div>
+            <p class="text-center text-xs text-base-content/50" x-show="!hasTelemetry">No telemetry for this target</p>
+        </div></section>
+    </div>
+
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="border-b border-base-300 px-4 py-3">{{ card_title('fa-plane', 'Flight history') }}</div>
+        <div class="overflow-x-auto">
+            <table class="table table-sm">
+                <thead><tr><th>Flight</th><th>Duration</th><th>Distance</th><th>Max altitude</th><th>Average speed</th><th>Waypoints</th><th>Battery at landing</th></tr></thead>
+                <tbody>
+                    <template x-for="f in flights" :key="f.id">
+                        <tr><td><p class="font-medium" x-text="'Flight #' + f.id + ' · ' + f.mission_name"></p><p class="text-xs text-base-content/60" x-text="f.uav_name + ' · ' + dateTime(f.start_time)"></p></td>
+                            <td x-text="num(f.duration_minutes, 1, ' min')"></td><td x-text="num(f.distance_km, 2, ' km')"></td><td x-text="num(f.max_altitude, 1, ' m')"></td>
+                            <td x-text="num(f.avg_speed, 1, ' km/h')"></td><td x-text="f.waypoints_visited"></td><td x-text="num(f.battery_end, 0, '%')"></td></tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-plane', 'No flights recorded yet', 'flights.length === 0') }}
+        </div>
+    </section>
+
+    {% include "partials/rating.html" %}
+</div>
+{% endblock %}

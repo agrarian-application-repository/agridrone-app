@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<main class="relative isolate grid min-h-screen place-items-center overflow-hidden bg-neutral px-4 py-10">
+    <div class="absolute inset-0 -z-10 bg-[url(/static/img/field-pattern.svg)] bg-size-[22rem] opacity-[0.07]"></div>
+    <div class="absolute -top-40 -left-32 -z-10 size-[32rem] rounded-full bg-primary/30 blur-3xl"></div>
+    <div class="absolute -right-40 -bottom-48 -z-10 size-[36rem] rounded-full bg-secondary/20 blur-3xl"></div>
+
+    <section data-theme="agd-dark" class="card w-full max-w-md overflow-hidden bg-base-100/75 shadow-2xl shadow-black/40 ring-1 ring-white/10 backdrop-blur-xl">
+        <form class="card-body gap-1 p-6 sm:p-8" x-data="authForm" @submit.prevent="submit">
+            <p class="mb-4 text-center text-2xl font-bold tracking-tight">Agri<span class="text-primary">Drone</span></p>
+            {% block form %}{% endblock %}
+        </form>
+        {% if self.switch() | trim %}
+        <p class="border-t border-white/10 bg-black/20 px-6 py-4 text-center text-sm text-base-content/70 sm:px-8">{% block switch %}{% endblock %}</p>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}

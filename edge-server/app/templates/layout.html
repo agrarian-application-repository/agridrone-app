@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{#- Signed-in frame: sidebar drawer (fixed on large screens), top bar with link status, notifications, theme, user. -#}
+{% set nav = [
+    ('views.operations', 'fa-map-location-dot', 'Operations'),
+    ('views.analytics', 'fa-chart-line', 'Analytics'),
+    ('views.settings', 'fa-sliders', 'Settings'),
+] %}
+{% block body %}
+<div class="drawer lg:drawer-open">
+    <input id="nav-drawer" type="checkbox" class="drawer-toggle">
+    <div class="drawer-content flex min-h-screen flex-col">
+        <header class="navbar sticky top-0 z-[1000] gap-2 border-b border-base-300 bg-base-100/90 px-3 backdrop-blur lg:px-6">
+            <label for="nav-drawer" class="btn btn-ghost btn-square lg:hidden" aria-label="Open navigation"><i class="fa-solid fa-bars"></i></label>
+            <div class="min-w-0 flex-1">
+                <h1 class="truncate text-lg font-semibold leading-tight">{% block heading %}{% endblock %}</h1>
+                <p class="hidden truncate text-xs text-base-content/60 sm:block">{% block subheading %}{% endblock %}</p>
+            </div>
+
+            <div class="hidden items-center gap-3 text-xs md:flex" x-data="linkStatus">
+                <span class="badge badge-sm" :class="isTestbed ? 'badge-accent' : 'badge-ghost'"><i class="fa-solid fa-satellite-dish"></i><span x-text="profile"></span></span>
+                <span class="flex items-center gap-1.5" title="Base-station middleware heartbeat"><span class="status" :class="middlewareClass"></span>Middleware</span>
+                <span class="flex items-center gap-1.5" title="Database / AGRARIAN data storage"><span class="status" :class="databaseClass"></span>Database</span>
+            </div>
+
+            <div class="dropdown dropdown-end" x-data="notifications">
+                <button tabindex="0" class="btn btn-ghost btn-circle" aria-label="Notifications">
+                    <div class="indicator">
+                        <i class="fa-regular fa-bell text-lg"></i>
+                        <span class="badge indicator-item badge-error badge-xs" x-show="unread > 0" x-text="badge" x-cloak></span>
+                    </div>
+                </button>
+                <div tabindex="0" class="dropdown-content z-[1100] mt-3 w-[min(24rem,calc(100vw-1.5rem))] rounded-box border border-base-300 bg-base-100 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-base-300 px-4 py-2.5">
+                        <span class="font-semibold">Notifications</span>
+                        <button class="btn btn-link btn-xs no-underline" @click="readAll" :disabled="unread === 0">Mark all read</button>
+                    </div>
+                    <ul class="max-h-[60vh] divide-y divide-base-200 overflow-y-auto">
+                        <template x-for="n in items" :key="n.id">
+                            <li class="flex cursor-pointer gap-3 px-4 py-3 hover:bg-base-200" :class="n.is_read ? 'opacity-60' : ''" @click="read(n)">
+                                <i class="fa-solid mt-0.5" :class="levelIcon(n.level)"></i>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-sm font-medium" x-text="n.title"></p>
+                                    <p class="line-clamp-2 text-xs text-base-content/70" x-text="n.message"></p>
+                                    <p class="mt-0.5 text-[11px] text-base-content/50" x-text="ago(n.created_at)"></p>
+                                </div>
+                                <span class="status status-info mt-1.5" x-show="!n.is_read"></span>
+                            </li>
+                        </template>
+                        <li class="px-4 py-8 text-center text-sm text-base-content/50" x-show="items.length === 0">No notifications yet</li>
+                    </ul>
+                </div>
+            </div>
+
+            <label class="swap swap-rotate btn btn-ghost btn-circle" x-data="themeSwitch" title="Light / dark theme">
+                <input type="checkbox" :checked="dark" @change="toggle">
+                <i class="fa-regular fa-sun swap-off text-lg"></i>
+                <i class="fa-regular fa-moon swap-on text-lg"></i>
+            </label>
+
+            <div class="dropdown dropdown-end">
+                <button tabindex="0" class="btn btn-ghost btn-circle avatar avatar-placeholder" aria-label="Account">
+                    <div class="w-9 rounded-full bg-primary text-primary-content"><span class="text-sm font-semibold">{{ current_user.name[:1]|upper }}</span></div>
+                </button>
+                <ul tabindex="0" class="menu dropdown-content z-[1100] mt-3 w-56 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
+                    <li class="menu-title"><span class="truncate">{{ current_user.name }}</span><span class="truncate text-xs font-normal">{{ current_user.email }}</span></li>
+                    <li><a href="{{ url_for('views.settings') }}"><i class="fa-solid fa-sliders"></i>Settings</a></li>
+                    <li><a href="{{ url_for('views.logout') }}"><i class="fa-solid fa-arrow-right-from-bracket"></i>Sign out</a></li>
+                </ul>
+            </div>
+        </header>
+
+        <main class="flex-1 p-3 sm:p-4 lg:p-6">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <div class="drawer-side z-[1050]">
+        <label for="nav-drawer" class="drawer-overlay" aria-label="Close navigation"></label>
+        <aside class="flex min-h-full w-64 flex-col bg-neutral text-neutral-content">
+            <a href="{{ url_for('views.operations') }}" class="flex items-center gap-3 px-5 py-5">
+                <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" class="size-10">
+                <div>
+                    <p class="text-lg font-bold tracking-tight">Agri<span class="text-primary">Drone</span></p>
+                    <p class="text-xs text-neutral-content/60">Ground station</p>
+                </div>
+            </a>
+            <ul class="menu w-full gap-1 px-3">
+                {% for endpoint, icon, label in nav %}
+                <li><a href="{{ url_for(endpoint) }}" class="{{ 'menu-active' if request.endpoint == endpoint }} py-2.5"><i class="fa-solid {{ icon }} w-5"></i>{{ label }}</a></li>
+                {% endfor %}
+            </ul>
+            <div class="mt-auto p-5 text-xs text-neutral-content/50">
+                <p><i class="fa-solid fa-satellite mr-1"></i>AGRARIAN testbed 1 · GEO edge</p>
+                <p class="mt-1">Profile: <span class="font-mono">{{ profile }}</span></p>
+            </div>
+        </aside>
+    </div>
+</div>
+{% endblock %}

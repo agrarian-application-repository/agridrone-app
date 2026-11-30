@@ -1,0 +1,31 @@
+{#- Small building blocks shared by the pages (daisyUI components). -#}
+{% macro card_title(icon, title, extra='') %}
+<h2 class="card-title text-base"><i class="fa-solid {{ icon }} text-primary"></i>{{ title }}{{ extra }}</h2>
+{% endmacro %}
+
+{% macro stat(icon, title, value_expr, desc_expr='', tone='text-primary') %}
+<div class="stats border border-base-300 bg-base-100 shadow-sm"><div class="stat px-4 py-3">
+    <div class="stat-figure {{ tone }} text-2xl"><i class="fa-solid {{ icon }}"></i></div>
+    <div class="stat-title text-xs">{{ title }}</div>
+    <div class="stat-value text-2xl" x-text="{{ value_expr }}">—</div>
+    {% if desc_expr %}<div class="stat-desc truncate" x-text="{{ desc_expr }}"></div>{% endif %}
+</div></div>
+{% endmacro %}
+
+{% macro field(label, hint='') %}
+<fieldset class="fieldset">
+    <legend class="fieldset-legend">{{ label }}</legend>
+    {{ caller() }}
+    {% if hint %}<p class="label whitespace-normal">{{ hint }}</p>{% endif %}
+</fieldset>
+{% endmacro %}
+
+{% macro empty(icon, text, show_expr) %}
+<div class="flex flex-col items-center gap-2 py-10 text-sm text-base-content/50" x-show="{{ show_expr }}" x-cloak>
+    <i class="fa-solid {{ icon }} text-3xl opacity-40"></i><span>{{ text }}</span>
+</div>
+{% endmacro %}
+
+{% macro modal_close() %}
+<form method="dialog"><button class="btn btn-ghost btn-sm btn-circle absolute right-3 top-3" aria-label="Close"><i class="fa-solid fa-xmark"></i></button></form>
+{% endmacro %}

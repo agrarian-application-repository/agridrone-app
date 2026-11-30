@@ -1,6 +1,11 @@
+# The secrets (token, keys, passwords) stay on the machines and in GitHub Actions secrets, never in git.
+secrets.env
 __pycache__/
 *.pyc
-.venv/
-venv/
-.env
-*.log
+# Pico drivers downloaded by drone/firmware/fetch_libs.py (pinned in libs.lock)
+drone/firmware/lib/*
+!drone/firmware/lib/agdlink.py
+*.mpy
+# The data set for the AGRARIAN data storage is kept outside this repository (already loaded on the testbed).
+data-storage/
+agridrone_db.sql

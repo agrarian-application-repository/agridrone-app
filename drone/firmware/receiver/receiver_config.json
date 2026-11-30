@@ -1,0 +1,23 @@
+{
+    "ack_delay_ms": 30,
+    "heartbeat_s": 10,
+    "wdt_ms": 8000,
+    "lora_freq": 869525000,
+    "lora_bw": 125000,
+    "lora_sf": 9,
+    "lora_cr": 5,
+    "lora_tx_power": 22,
+    "lora_sync_word": 18,
+    "lora_preamble": 8,
+    "lora_wake_preamble": 256,
+    "lora_tcxo_v": 1.7,
+    "lora_duty_cycle": null,
+    "lora_spi": 1,
+    "lora_sck": 10,
+    "lora_mosi": 11,
+    "lora_miso": 12,
+    "lora_nss": 3,
+    "lora_reset": 15,
+    "lora_busy": 2,
+    "lora_dio1": 20
+}

@@ -1,0 +1,11 @@
+# Edge server: the AgriDrone web app. docker compose up -d --build builds it here; docker compose pull && docker compose
+# up -d runs the image CI built. The database is the one POSTGRES_HOST names in .env.
+services:
+  web:
+    image: ${IMAGE}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT}:${WEB_PORT}"
+      - "${MAVLINK_PORTS}:${MAVLINK_PORTS}/udp"   # drone N's MAVLink from the middleware: MAVLINK_BASE_PORT+N
+

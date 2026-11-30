@@ -1,0 +1,25 @@
+# Browser libraries the pages load from /static/vendor/ (served by the app: the edge may have no internet access).
+# frontend/build.sh downloads them into app/static/vendor/, unmodified, and checks each SHA-256; they are not kept in
+# this repository. Licenses: Leaflet BSD-2-Clause, Chart.js and its date-fns adapter MIT, Alpine.js MIT,
+# Font Awesome Free (icons CC BY 4.0, fonts SIL OFL 1.1, code MIT), Inter SIL OFL 1.1.
+# sha256  path (under app/static/vendor)  url
+8f73b4b31013b6ae48a556c5143fcfd73e19e63f407f3d45100860e333f38a99  alpine/alpine-csp.esm.min.js  https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.4/dist/module.esm.min.js
+48444a82d4edcb5bec0f1965faacdde18d9c17db3063d042abada2f705c9f54a  chartjs/chart.umd.min.js  https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js
+ea7ab30d26c38dcf1f2d26bb43e73a94537b58f1906f55e1a546dd09321b5615  chartjs/chartjs-adapter-date-fns.bundle.min.js  https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js
+db49d009c841f5ca34a888c96511ae936fd9f5533e90d8b2c4d57596f4e5641a  leaflet/leaflet.js  https://unpkg.com/leaflet@1.9.4/dist/leaflet.js
+a7837102824184820dfa198d1ebcd109ff6d0ff9a2672a074b9a1b4d147d04c6  leaflet/leaflet.css  https://unpkg.com/leaflet@1.9.4/dist/leaflet.css
+1dbbe9d028e292f36fcba8f8b3a28d5e8932754fc2215b9ac69e4cdecf5107c6  leaflet/images/layers.png  https://unpkg.com/leaflet@1.9.4/dist/images/layers.png
+066daca850d8ffbef007af00b06eac0015728dee279c51f3cb6c716df7c42edf  leaflet/images/layers-2x.png  https://unpkg.com/leaflet@1.9.4/dist/images/layers-2x.png
+574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437  leaflet/images/marker-icon.png  https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png
+00179c4c1ee830d3a108412ae0d294f55776cfeb085c60129a39aa6fc4ae2528  leaflet/images/marker-icon-2x.png  https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png
+264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da  leaflet/images/marker-shadow.png  https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png
+c880eb3d25c765d399840aa204fec22b3230310991089f14781f09a35ed80b8a  fontawesome/css/all.min.css  https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css
+f4c5a5b297e623bc159679563a4d1eb16e409ca3b57698fbc00fd2c907dadae0  fontawesome/webfonts/fa-solid-900.woff2  https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/webfonts/fa-solid-900.woff2
+3a74c08d486310c03731b458616f0172375fe3780e96165f8a1adc02d1355eaa  fontawesome/webfonts/fa-regular-400.woff2  https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/webfonts/fa-regular-400.woff2
+ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd  inter/inter-cyrillic-ext.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2JL7SUc.woff2
+71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075  inter/inter-cyrillic.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa0ZL7SUc.woff2
+6e9e020a25f9b56d418f2c085b1d3c09725a4da23fe693a5b463064606732190  inter/inter-greek-ext.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2ZL7SUc.woff2
+1be3448e292fbf05ffe176fe1e43f135013d50b1e7d324ad1a558f623d3bb6f6  inter/inter-greek.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1pL7SUc.woff2
+5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2  inter/inter-vietnamese.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa2pL7SUc.woff2
+34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956  inter/inter-latin-ext.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa25L7SUc.woff2
+3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62  inter/inter-latin.woff2  https://fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2

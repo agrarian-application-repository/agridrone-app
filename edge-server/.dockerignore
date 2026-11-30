@@ -1,0 +1,4 @@
+frontend/vendor/
+**/__pycache__/
+*.pyc
+docker-compose.yml

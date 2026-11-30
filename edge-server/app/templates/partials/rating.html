@@ -1,0 +1,12 @@
+<section class="card border border-base-300 bg-base-100 shadow-sm" x-data="rating" data-page="{{ request.endpoint.split('.')[-1] }}">
+    <form class="card-body flex-row flex-wrap items-center gap-4 p-4" @submit.prevent="send">
+        <span class="text-sm font-medium"><i class="fa-solid fa-star-half-stroke mr-2 text-warning"></i>How clear is this data visualisation?</span>
+        <div class="flex" role="group" aria-label="Rating, 1 to 5 stars" @mouseleave="out">
+            <template x-for="i in stars" :key="i">
+                <button type="button" class="btn btn-ghost btn-sm btn-square text-lg" :class="starClass(i)" @click="pick(i)" @mouseenter="over(i)" :aria-label="i + ' of 5'"><i class="fa-solid fa-star"></i></button>
+            </template>
+        </div>
+        <input class="input input-sm min-w-40 flex-1" maxlength="500" placeholder="Optional comment" x-model="comment">
+        <button class="btn btn-primary btn-sm" :disabled="sending"><i class="fa-solid fa-paper-plane"></i>Send</button>
+    </form>
+</section>

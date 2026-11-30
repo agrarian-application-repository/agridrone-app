@@ -1,0 +1,87 @@
+/* AgriDrone ground station styles: Tailwind CSS v4 utilities + daisyUI 5 components, built by build-css.sh.
+   The pages use only utility and component classes; the two themes below are daisyUI theme variables. */
+@import "tailwindcss" source(none);
+@source "../app/templates";
+@source "../app/static/js";
+
+@plugin "./vendor/daisyui.mjs" {
+  themes: false;
+  logs: false;
+}
+
+@plugin "./vendor/daisyui-theme.mjs" {
+  name: "agd";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f4f7f5;
+  --color-base-300: #e3e9e5;
+  --color-base-content: #1c2a23;
+  --color-primary: #15803d;
+  --color-primary-content: #f0fdf4;
+  --color-secondary: #0369a1;
+  --color-secondary-content: #f0f9ff;
+  --color-accent: #d97706;
+  --color-accent-content: #fffbeb;
+  --color-neutral: #12201a;
+  --color-neutral-content: #d7e3dc;
+  --color-info: #0284c7;
+  --color-info-content: #f0f9ff;
+  --color-success: #16a34a;
+  --color-success-content: #f0fdf4;
+  --color-warning: #f59e0b;
+  --color-warning-content: #1f1300;
+  --color-error: #dc2626;
+  --color-error-content: #fef2f2;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin "./vendor/daisyui-theme.mjs" {
+  name: "agd-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #15201b;
+  --color-base-200: #0e1613;
+  --color-base-300: #24332c;
+  --color-base-content: #dbe7e0;
+  --color-primary: #22c55e;
+  --color-primary-content: #052e16;
+  --color-secondary: #38bdf8;
+  --color-secondary-content: #082f49;
+  --color-accent: #fbbf24;
+  --color-accent-content: #1f1300;
+  --color-neutral: #0a110e;
+  --color-neutral-content: #c5d4cb;
+  --color-info: #38bdf8;
+  --color-info-content: #082f49;
+  --color-success: #4ade80;
+  --color-success-content: #052e16;
+  --color-warning: #fbbf24;
+  --color-warning-content: #1f1300;
+  --color-error: #f87171;
+  --color-error-content: #450a0a;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Alpine.js: hide components until they have rendered */
+[x-cloak] {
+  display: none !important;
+}

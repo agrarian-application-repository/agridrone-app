@@ -1,0 +1,196 @@
+{% extends "layout.html" %}
+{% from "macros.html" import card_title, stat, field, empty, modal_close %}
+{% block title %}Operations{% endblock %}
+{% block heading %}Operations{% endblock %}
+{% block subheading %}Live map and fleet, field sensors and missions{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
+<script defer src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1600px] space-y-4" x-data="operations">
+
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {{ stat('fa-tower-broadcast', 'Sensors online', "stat('sensors.online') + ' / ' + stat('sensors.total')", "'being collected now · ' + stat('sensors.collected_24h') + ' in the last 24 h'") }}
+        {{ stat('fa-helicopter', 'Drones connected', "stat('uavs.connected') + ' / ' + stat('uavs.total')", "'live MAVLink via the middleware'", 'text-secondary') }}
+        {{ stat('fa-route', 'Missions in flight', "stat('missions.active')", "stat('missions.scheduled') + ' scheduled · ' + stat('missions.completed') + ' completed'", 'text-accent') }}
+        {{ stat('fa-bell', 'Open alerts', "stat('alerts.open')", "'awaiting review on Analytics'", 'text-warning') }}
+        {{ stat('fa-clock', 'Flight time', "stat('flights.hours') + ' h'", "stat('flights.distance_km') + ' km in ' + stat('flights.count') + ' flights'", 'text-info') }}
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <section class="card overflow-hidden border border-base-300 bg-base-100 shadow-sm" x-ref="mapCard"
+                 :class="expanded ? 'fixed inset-0 z-[1200] rounded-none border-0' : ''">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-2.5">
+                {{ card_title('fa-map-location-dot', 'Operations map') }}
+                <div class="flex flex-wrap items-center gap-3 text-xs text-base-content/70">
+                    <span class="flex items-center gap-1.5"><span class="status status-success"></span>Sensor online</span>
+                    <span class="flex items-center gap-1.5"><span class="status status-neutral"></span>offline</span>
+                    <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-arrow text-primary"></i>Drone</span>
+                    <span class="flex items-center gap-1.5"><i class="fa-solid fa-location-arrow text-accent"></i>Flying</span>
+                    <span class="flex items-center gap-1.5" title="one colour per drone; dashed = planned"><span class="inline-block h-0.5 w-4 rounded bg-secondary"></span>Route</span>
+                    <span class="flex items-center gap-1.5"><i class="fa-solid fa-house text-accent"></i>Launch</span>
+                    <div class="join">
+                        <button class="btn btn-ghost btn-sm join-item" @click="fit" title="Center and zoom the map on every sensor and drone"><i class="fa-solid fa-crosshairs"></i><span class="hidden sm:inline">Center field</span></button>
+                        <button class="btn btn-ghost btn-sm join-item" @click="fullscreen" :title="expanded ? 'Leave full screen (Esc)' : 'Full screen'">
+                            <i class="fa-solid" :class="expanded ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'"></i><span class="hidden sm:inline" x-text="expanded ? 'Exit' : 'Full screen'"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div x-ref="map" class="isolate w-full" :class="expanded ? 'min-h-0 flex-1' : 'h-[55vh] min-h-80 lg:h-[34rem]'"></div>
+        </section>
+
+        <aside class="card border border-base-300 bg-base-100 shadow-sm">
+            <div class="flex items-center justify-between border-b border-base-300 px-4 py-2.5">
+                {{ card_title('fa-helicopter', 'Fleet') }}
+                <span class="badge badge-ghost badge-sm" x-text="stat('uavs.connected') + ' live'"></span>
+            </div>
+            <ul class="max-h-[22rem] divide-y divide-base-200 overflow-y-auto">
+                <template x-for="u in uavs" :key="u.id">
+                    <li>
+                        <button class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-base-200" :class="isSelected(u) ? 'bg-base-200' : ''" @click="select(u.id)">
+                            <span class="status" :class="u.is_connected ? (u.live && u.live.armed ? 'status-warning animate-pulse' : 'status-success') : 'status-neutral'"></span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="truncate font-medium" x-text="u.name"></span>
+                                    <span class="badge badge-ghost badge-xs font-mono" x-text="'#' + u.mavlink_sysid"></span>
+                                </div>
+                                <p class="truncate text-xs text-base-content/60" x-text="linkText(u)"></p>
+                            </div>
+                            <div class="text-right text-xs">
+                                <p class="font-mono" :class="batteryClass(u.battery_level)"><i class="fa-solid" :class="batteryIcon(u.battery_level)"></i> <span x-text="num(u.battery_level, 0, '%')"></span></p>
+                                <p class="badge badge-xs mt-1" :class="u.live && u.live.armed ? 'badge-warning' : 'badge-ghost'" x-text="u.live ? u.live.mode : 'offline'"></p>
+                            </div>
+                        </button>
+                    </li>
+                </template>
+            </ul>
+            {{ empty('fa-helicopter', 'No drones registered', 'uavs.length === 0') }}
+
+            <template x-if="selected">
+                <div class="space-y-3 border-t border-base-300 p-4">
+                    <div class="flex items-center justify-between">
+                        <p class="font-semibold" x-text="selected.name"></p>
+                        <span class="badge badge-sm" :class="selected.is_connected ? 'badge-success badge-soft' : 'badge-ghost'" x-text="selected.is_connected ? 'connected' : 'no link'"></span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div class="rounded-box bg-base-200 p-2"><p class="text-base-content/60">Altitude</p><p class="font-mono font-semibold" x-text="num(selected.altitude, 1, ' m')"></p></div>
+                        <div class="rounded-box bg-base-200 p-2"><p class="text-base-content/60">Speed</p><p class="font-mono font-semibold" x-text="selected.live ? num(selected.live.groundspeed, 1, ' m/s') : '—'"></p></div>
+                        <div class="rounded-box bg-base-200 p-2"><p class="text-base-content/60">Heading</p><p class="font-mono font-semibold" x-text="num(selected.heading, 0, '°')"></p></div>
+                        <div class="rounded-box bg-base-200 p-2"><p class="text-base-content/60">GPS</p><p class="font-mono font-semibold" x-text="selected.live ? 'fix ' + selected.live.gps_fix_type + ' · ' + selected.live.num_satellites + ' sats' : '—'"></p></div>
+                        <div class="col-span-2 rounded-box bg-base-200 p-2"><p class="text-base-content/60">Position</p><p class="font-mono font-semibold" x-text="coords(selected.latitude, selected.longitude)"></p></div>
+                    </div>
+                    <p class="text-xs" x-show="uavMission(selected)"><i class="fa-solid fa-route mr-1 text-accent"></i>Flying <span class="font-semibold" x-text="uavMission(selected) ? uavMission(selected).name : ''"></span></p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button class="btn btn-warning btn-sm" :disabled="!selected.is_connected" @click="command(selected, 'rtl')"><i class="fa-solid fa-house"></i>Return</button>
+                        <button class="btn btn-error btn-sm" :disabled="!selected.is_connected" @click="command(selected, 'land')"><i class="fa-solid fa-plane-arrival"></i>Land</button>
+                    </div>
+                </div>
+            </template>
+        </aside>
+    </div>
+
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-2">
+            <div role="tablist" class="tabs tabs-border">
+                <button role="tab" class="tab gap-2" :class="tab === 'sensors' ? 'tab-active' : ''" @click="tab = 'sensors'"><i class="fa-solid fa-tower-broadcast"></i>Sensors<span class="badge badge-sm" x-text="sensors.length"></span></button>
+                <button role="tab" class="tab gap-2" :class="tab === 'missions' ? 'tab-active' : ''" @click="tab = 'missions'"><i class="fa-solid fa-route"></i>Missions<span class="badge badge-sm" x-text="missions.length"></span></button>
+                <button role="tab" class="tab gap-2" :class="tab === 'drones' ? 'tab-active' : ''" @click="tab = 'drones'"><i class="fa-solid fa-helicopter"></i>Drones<span class="badge badge-sm" x-text="uavs.length"></span></button>
+            </div>
+            <div class="p-2">
+                <button class="btn btn-primary btn-sm" x-show="tab === 'sensors'" @click="newSensor"><i class="fa-solid fa-plus"></i>Add sensor</button>
+                <button class="btn btn-primary btn-sm" x-show="tab === 'missions'" x-cloak @click="newMission"><i class="fa-solid fa-plus"></i>New mission</button>
+                <button class="btn btn-primary btn-sm" x-show="tab === 'drones'" x-cloak @click="newUav"><i class="fa-solid fa-plus"></i>Register drone</button>
+            </div>
+        </div>
+
+        {# ── Sensors ── #}
+        <div class="max-h-[34rem] overflow-auto" x-show="tab === 'sensors'">
+            <table class="table table-sm table-pin-rows">
+                <thead><tr><th>Sensor</th><th>LoRa node</th><th>Status</th><th>Battery</th><th>RSSI</th><th>Position</th><th class="text-right">Actions</th></tr></thead>
+                <tbody>
+                    <template x-for="s in sensors" :key="s.id">
+                        <tr class="hover:bg-base-200/60">
+                            <td><p class="font-medium" x-text="s.name"></p><p class="text-xs text-base-content/60" x-text="label(s.sensor_type) + (s.field_zone ? ' · ' + s.field_zone : '')"></p></td>
+                            <td><span class="badge badge-ghost badge-sm font-mono" x-show="s.node_id" x-text="s.node_id"></span><span class="badge badge-warning badge-soft badge-sm" x-show="!s.node_id">no node ID</span></td>
+                            <td><span class="badge badge-sm badge-soft" :class="s.is_online ? 'badge-success' : 'badge-ghost'" x-text="s.is_online ? 'online' : 'offline'"></span><p class="text-xs text-base-content/60" :title="'Last collected: ' + dateTime(s.last_seen_at)" x-text="s.state_since ? 'for ' + duration(s.state_since, now) : 'never contacted'"></p></td>
+                            <td class="whitespace-nowrap"><i class="fa-solid" :class="batteryIcon(s.battery_level) + ' ' + batteryClass(s.battery_level)"></i> <span x-text="num(s.battery_level, 0, '%')"></span> <span class="text-xs text-base-content/60" x-show="s.battery_mv" x-text="s.battery_mv + ' mV'"></span></td>
+                            <td class="font-mono text-xs" x-text="num(s.last_rssi, 0, ' dBm')"></td>
+                            <td><button class="link link-hover font-mono text-xs" @click="locate(s)" x-text="coords(s.latitude, s.longitude)"></button></td>
+                            <td class="text-right">
+                                <div class="join">
+                                    <button class="btn btn-ghost btn-xs join-item" title="Readings" @click="readings(s)"><i class="fa-solid fa-chart-column"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item" title="Edit" @click="editSensor(s)"><i class="fa-solid fa-pen"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item text-error" title="Delete" @click="deleteSensor(s)"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-tower-broadcast', 'No sensors yet: add one, or list them in FIELD_FILE', 'sensors.length === 0') }}
+        </div>
+
+        {# ── Missions ── #}
+        <div class="max-h-[34rem] overflow-auto" x-show="tab === 'missions'" x-cloak>
+            <table class="table table-sm table-pin-rows">
+                <thead><tr><th>Mission</th><th>Status</th><th>Drone</th><th>Sensors</th><th>Route</th><th>Created</th><th class="text-right">Actions</th></tr></thead>
+                <tbody>
+                    <template x-for="m in missions" :key="m.id">
+                        <tr class="hover:bg-base-200/60">
+                            <td><button class="link link-hover font-medium" @click="details(m)" x-text="m.name"></button><p class="text-xs text-base-content/60" x-text="m.priority + ' priority · ' + m.altitude + ' m'"></p></td>
+                            <td class="max-w-56"><span class="badge badge-sm badge-soft" :class="missionBadge(m.status)" x-text="label(m.status)"></span><p class="truncate text-xs text-error" x-show="m.failure_reason && m.status !== 'completed'" :title="m.failure_reason" x-text="m.failure_reason"></p></td>
+                            <td x-text="uavName(m.uav_id)"></td>
+                            <td class="font-mono text-xs" x-text="m.sensors_targeted ? (m.sensors_ok || 0) + ' / ' + m.sensors_targeted : targets(m) + ' planned'"></td>
+                            <td class="whitespace-nowrap text-xs" x-text="num(m.total_distance_km, 2, ' km') + ' · ' + num(m.coverage_area_ha, 2, ' ha')"></td>
+                            <td class="whitespace-nowrap text-xs text-base-content/60" x-text="dateTime(m.created_at)"></td>
+                            <td class="text-right">
+                                <div class="join">
+                                    <button class="btn btn-success btn-xs join-item" x-show="m.status === 'scheduled'" @click="start(m)"><i class="fa-solid fa-play"></i>Start</button>
+                                    <button class="btn btn-error btn-xs join-item" x-show="m.status === 'in_progress'" @click="abort(m)"><i class="fa-solid fa-stop"></i>Abort</button>
+                                    <button class="btn btn-ghost btn-xs join-item" x-show="isFinished(m)" title="Fly again" @click="again(m)"><i class="fa-solid fa-rotate-right"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item" title="Details" @click="details(m)"><i class="fa-solid fa-circle-info"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item text-error" x-show="m.status !== 'in_progress'" title="Delete" @click="deleteMission(m)"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-route', 'No missions yet', 'missions.length === 0') }}
+        </div>
+
+        {# ── Drones ── #}
+        <div class="max-h-[34rem] overflow-auto" x-show="tab === 'drones'" x-cloak>
+            <table class="table table-sm table-pin-rows">
+                <thead><tr><th>Drone</th><th>System ID</th><th>MAVLink</th><th>State</th><th>Last telemetry</th><th class="text-right">Actions</th></tr></thead>
+                <tbody>
+                    <template x-for="u in uavs" :key="u.id">
+                        <tr class="hover:bg-base-200/60">
+                            <td><p class="font-medium" x-text="u.name"></p><p class="text-xs text-base-content/60" x-text="u.model"></p></td>
+                            <td class="font-mono" x-text="u.mavlink_sysid"></td>
+                            <td><span class="badge badge-sm badge-soft" :class="linkBadge(u)" x-text="u.link"></span><p class="font-mono text-xs text-base-content/60" x-text="u.connection_string"></p></td>
+                            <td class="text-xs"><span x-text="u.live ? u.live.mode : '—'"></span> · <span x-text="num(u.battery_level, 0, '%')"></span><span class="badge badge-warning badge-xs ml-1" x-show="u.mission_active">mission</span></td>
+                            <td class="text-xs text-base-content/60" x-text="ago(u.last_seen_at)"></td>
+                            <td class="text-right">
+                                <div class="join">
+                                    <button class="btn btn-success btn-soft btn-xs join-item" x-show="u.link === 'disconnected'" title="Open the MAVLink link to this drone" @click="connectUav(u)"><i class="fa-solid fa-plug"></i>Connect</button>
+                                    <button class="btn btn-warning btn-soft btn-xs join-item" x-show="u.link !== 'disconnected'" :disabled="!canDisconnect(u)" :title="disconnectTitle(u)" @click="disconnectUav(u)"><i class="fa-solid fa-plug-circle-xmark"></i>Disconnect</button>
+                                    <button class="btn btn-ghost btn-xs join-item" title="Show on map" @click="select(u.id)"><i class="fa-solid fa-crosshairs"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item" title="Edit" @click="editUav(u)"><i class="fa-solid fa-pen"></i></button>
+                                    <button class="btn btn-ghost btn-xs join-item text-error" title="Delete" @click="deleteUav(u)"><i class="fa-solid fa-trash"></i></button>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            {{ empty('fa-helicopter', 'No drones yet: they are registered from UAV_SYSIDS at start-up', 'uavs.length === 0') }}
+        </div>
+    </section>
+
+    {% include "pages/_operations_dialogs.html" %}
+</div>
+{% endblock %}

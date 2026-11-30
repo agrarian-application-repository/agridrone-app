@@ -1,0 +1,7 @@
+# Third-party MicroPython drivers, fetched into lib/ (not kept in this repository) by fetch_libs.py.
+# Unmodified upstream files, pinned to a commit and checked against their SHA-256. Licenses: MIT, stated in each file.
+# sha256                                                            file                url
+cfebf4bad6362207741a954b9a43a3d119eca2c7eb0ac8d80711ad68c348d827  _sx126x.py        https://raw.githubusercontent.com/ehong-tl/micropySX126X/f1ba5055cc5bdd3655d8dda7e25ac4de9926b205/lib/_sx126x.py
+d25f76ae04f80501f2db1987caf06ae5e7c586d2160a5f2547ad3d4cf725b064  sx126x.py         https://raw.githubusercontent.com/ehong-tl/micropySX126X/f1ba5055cc5bdd3655d8dda7e25ac4de9926b205/lib/sx126x.py
+353b1df8d71c1fe24bceeb1ac08f471a3fa973adc6911d167a8116dd2331b28c  sx1262.py         https://raw.githubusercontent.com/ehong-tl/micropySX126X/f1ba5055cc5bdd3655d8dda7e25ac4de9926b205/lib/sx1262.py
+1e2b3790e95b1752913ea643b34be6197e8f80c45da2868a2ce0a95d094bc217  bme280_float.py   https://raw.githubusercontent.com/robert-hh/BME280/a9a708015b149c23cf332f591b8371d217e416c1/bme280_float.py

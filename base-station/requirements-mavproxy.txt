@@ -1,0 +1,8 @@
+# MAVProxy without its GUI stack (opencv, wx, matplotlib), which a headless relay never loads:
+# installed with --no-deps, plus the few runtime imports it needs.
+MAVProxy==1.8.75
+pymavlink==2.4.50
+pyserial==3.5
+numpy==2.5.4
+lxml==6.1.3
+defusedxml==0.7.1

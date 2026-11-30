@@ -1,0 +1,17 @@
+# Raspberry Pi 5 on the drone: bridge, MAVProxy and the flight controller. docker compose up -d --build builds it
+# here; docker compose pull && docker compose up -d runs the image CI built.
+services:
+  pi5:
+    image: ${IMAGE}
+    build: .
+    restart: unless-stopped
+    network_mode: host            # the bridge and MAVProxy reach the middleware over the Pi's VPN (wg0)
+    volumes:
+      - /dev:/dev                 # the receiver Pico may re-enumerate after a reset or re-plug
+      - pi5-data:/data            # store-and-forward queue, autopilot parameters
+    device_cgroup_rules:
+      - "c 166:* rmw"             # USB CDC (ttyACM*): receiver Pico, flight controller over USB
+      - "c 204:* rmw"             # flight controller on the Pi UART (ttyAMA*)
+
+volumes:
+  pi5-data:

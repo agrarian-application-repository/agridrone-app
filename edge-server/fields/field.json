@@ -1,0 +1,36 @@
+{
+  "description": "The field north of Athens (Attica), 294 m: five ground nodes 80-310 m around the drone's launch point.",
+  "elevation_m": 294,
+  "nodes": [
+    {
+      "node_id": "sensor_01",
+      "name": "Ground node 1",
+      "lat": 38.12,
+      "lon": 23.82
+    },
+    {
+      "node_id": "sensor_02",
+      "name": "Ground node 2",
+      "lat": 38.12,
+      "lon": 23.82
+    },
+    {
+      "node_id": "sensor_03",
+      "name": "Ground node 3",
+      "lat": 38.12,
+      "lon": 23.82
+    },
+    {
+      "node_id": "sensor_04",
+      "name": "Ground node 4",
+      "lat": 38.12,
+      "lon": 23.82
+    },
+    {
+      "node_id": "sensor_05",
+      "name": "Ground node 5",
+      "lat": 38.12,
+      "lon": 23.82
+    }
+  ]
+}

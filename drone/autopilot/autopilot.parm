@@ -1,0 +1,8 @@
+# Extra ArduCopter parameters for the autopilot on the Pi 5 (AUTOPILOT_PARAMS in drone/.env).
+# Its default vehicle model's 3.3 Ah pack lasts ~6 min of flight; a survey multirotor flies ~25 min.
+BATT_CAPACITY 16000
+# Return to launch if the ground station (DroneKit over the satellite) is silent for 20 s.
+FS_GCS_ENABLE 1
+FS_GCS_TIMEOUT 20
+# Fence off: survey fields are larger than the default 150 m fence radius.
+FENCE_ENABLE 0

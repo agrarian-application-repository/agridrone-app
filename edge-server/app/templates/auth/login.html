@@ -1,0 +1,12 @@
+{% extends "auth/_frame.html" %}
+{% from "macros.html" import field %}
+{% block title %}Sign in{% endblock %}
+{% block form %}
+<h1 class="card-title">Sign in</h1>
+<div role="alert" class="alert alert-error alert-soft text-sm" x-show="error" x-text="error" x-cloak></div>
+{% call field('Email') %}<input class="input w-full" type="email" x-model="form.email" autocomplete="username" required autofocus>{% endcall %}
+{% call field('Password') %}<input class="input w-full" type="password" x-model="form.password" autocomplete="current-password" required>{% endcall %}
+<label class="label mt-2 cursor-pointer gap-2"><input type="checkbox" class="checkbox checkbox-sm" x-model="form.remember">Keep me signed in</label>
+<button class="btn btn-primary mt-4" :disabled="busy"><span class="loading loading-spinner loading-sm" x-show="busy" x-cloak></span>Sign in</button>
+{% endblock %}
+{% block switch %}{% if config.SIGNUP_ENABLED %}No account yet? <a class="link link-primary" href="{{ url_for('views.signup') }}">Create one</a>{% endif %}{% endblock %}

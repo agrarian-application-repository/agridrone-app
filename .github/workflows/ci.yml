@@ -1,8 +1,18 @@
 name: CI Pipeline
 
+# Builds the three AgriDrone images for the AGRARIAN testbed and pushes them to GitHub Packages (ghcr.io):
+#   <repository>             edge-server/   web app on the gateway (10.160.101.185 / 192.168.1.2)     linux/amd64, linux/arm64
+#   <repository>-middleware  base-station/  middleware on the terminal (10.160.101.187 / 192.168.2.2) linux/amd64, linux/arm64
+#   <repository>-pi5         drone/         Raspberry Pi 5 on the drone (10.0.160.72, VPN)            linux/amd64, linux/arm64
+# Each image carries its whole testbed configuration: the folder's .env, and a secrets.env written here from the
+# repository's Actions secrets, so the images run on the testbed without any environment injection.
+# Because the images hold the secrets, GitHub Packages keeps only the latest version of each image: after a push to
+# main has been verified, every older version is deleted (see README: Images built by CI).
+
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -11,130 +21,169 @@ permissions:
   contents: read
   packages: write
 
+# one run per branch at a time, so a run's clean-up never deletes images another run is still verifying
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  test-application:
-    name: Test Application
+  check:
+    name: Check the testbed folder
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.10'
+      - name: Python sources compile
+        run: python3 -m compileall -q edge-server base-station drone
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+      - name: Docker Compose files are valid
+        run: for c in edge-server base-station drone; do (cd $c && docker compose config --quiet) && echo "$c ok"; done
 
-      - name: Test application compilation
-        run: |
-          echo "🧪 Testing application compilation..."
-          python -c "import sys; sys.path.append('src'); from app import app; print('✅ App compiles successfully')"
-
-      - name: Check for hardcoded passwords
-        run: |
-          echo "🔍 Checking for hardcoded passwords..."
-          if grep -r "password=" src/; then
-            echo "❌ Hardcoded passwords found!"
-            exit 1
-          fi
-          if grep -r "secret=" src/; then
-            echo "❌ Hardcoded secrets found!"
-            exit 1
-          fi
-          if grep -r "api_key" src/; then
-            echo "❌ Hardcoded API keys found!"
-            exit 1
-          fi
-          if grep -r "token=" src/; then
-            echo "❌ Hardcoded tokens found!"
-            exit 1
-          fi
-          echo "✅ No hardcoded passwords found"
+      - name: No secrets in the repository
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --redact --no-banner
 
   build-docker-image:
-    name: Build Docker Image
+    name: Build Docker Image (${{ matrix.folder }})
     runs-on: ubuntu-latest
-    needs: test-application
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - folder: edge-server
+            suffix: ''
+          - folder: base-station
+            suffix: '-middleware'
+          - folder: drone
+            suffix: '-pi5'
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}${{ matrix.suffix }}" >> "$GITHUB_ENV"
+
+      - name: Bake the secrets into the build context
+        env:
+          SECRET_KEY: ${{ secrets.AGD_SECRET_KEY }}
+          PROXY_API_TOKEN: ${{ secrets.AGD_PROXY_API_TOKEN }}
+          POSTGRES_PASSWORD: ${{ secrets.AGD_POSTGRES_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.AGD_ADMIN_PASSWORD }}
+          EVENT: ${{ github.event_name }}
+          FOLDER: ${{ matrix.folder }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then          # pull requests build without secrets and push nothing
+            # shellcheck disable=SC2034  # read through ${!v} below
+            SECRET_KEY=ci PROXY_API_TOKEN=ci POSTGRES_PASSWORD=ci ADMIN_PASSWORD=ci
+          fi
+          need="PROXY_API_TOKEN"; [ "$FOLDER" = edge-server ] && need="$need SECRET_KEY POSTGRES_PASSWORD ADMIN_PASSWORD"
+          for v in $need; do
+            [ -n "${!v}" ] || { echo "::error::Actions secret AGD_$v is not set (see README: Images built by CI)"; exit 1; }
+          done
+          umask 077
+          for v in $need; do printf '%s=%s\n' "$v" "${!v}"; done > "$FOLDER/secrets.env"
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=ref,event=pr
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build Docker image
-        uses: docker/build-push-action@v6
+      - name: Build and push the testbed image
+        uses: docker/build-push-action@v7
         with:
-          context: .
-          file: ./Dockerfile
-          push: true
+          context: ${{ matrix.folder }}
           platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:latest
-            ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:sha-${{ github.sha }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.folder }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.folder }}
 
   push-to-github-packages:
-    name: Push to GitHub Package
+    name: Verify images in GitHub Packages
     runs-on: ubuntu-latest
     needs: build-docker-image
+    if: github.event_name != 'pull_request'
     steps:
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Test Docker image
+      - name: Pull each image and check its baked-in testbed configuration
         run: |
-          echo "🐳 Testing Docker image..."
-          echo "Pulling image: ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:latest"
-          docker pull ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:latest || {
-            echo "❌ Failed to pull Docker image"
-            exit 1
-          }
-          
-          echo "Starting container..."
-          docker run -d --name test-app -p 8080:80 ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:latest || {
-            echo "❌ Failed to start container"
-            exit 1
-          }
-          
-          echo "Waiting for container to start..."
-          sleep 15
-          
-          echo "Testing health endpoint..."
-          curl -f http://localhost:8080/health || {
-            echo "⚠️ Health check failed, but continuing..."
-          }
-          
-          echo "Testing main endpoint..."
-          curl -f http://localhost:8080/ || {
-            echo "⚠️ Main endpoint failed, but continuing..."
-          }
-          
-          echo "Cleaning up..."
-          docker stop test-app || true
-          docker rm test-app || true
-          echo "✅ Docker image test completed"
+          base="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="sha-${GITHUB_SHA::7}"
+          docker run --rm --entrypoint python "$base:$tag" -c "from app.settings import Settings; s = Settings(); \
+            assert (s.agd_profile, s.postgres_host, s.postgres_db) == ('testbed', '10.160.101.65', 'agridrone_db'), s; print('web app ok')"
+          docker run --rm --entrypoint python "$base-middleware:$tag" -c "from relay.settings import Settings; s = Settings(); \
+            assert (s.agd_profile, s.edge_host) == ('testbed', '192.168.1.2'), s; print('middleware ok')"
+          docker run --rm --entrypoint python "$base-pi5:$tag" -c "from bridge.settings import Settings; import os; s = Settings(); \
+            assert (s.agd_profile, s.middleware_host, s.autopilot_enabled) == ('testbed', '10.160.101.187', True), s; \
+            assert os.access(s.autopilot_binary, os.X_OK), 'autopilot binary missing'; print('pi5 ok')"
+          echo "Images: $base, $base-middleware, $base-pi5 (tags latest and $tag)"
 
-      - name: Verify image in GitHub Packages
+  cleanup-github-packages:
+    name: Keep only the latest images in GitHub Packages
+    runs-on: ubuntu-latest
+    needs: push-to-github-packages
+    # only main moves the latest tag, so only main cleans up (a v* tag run must not delete the image it just pushed)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Delete every image version except latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
         run: |
-          echo "📦 Verifying image in GitHub Packages..."
-          echo "Image: ghcr.io/agrarian-application-repository/${{ github.event.repository.name }}:latest"
-          echo "✅ Image successfully pushed to GitHub Packages"
-          echo "🔗 View packages at: https://github.com/orgs/AGRARIAN-Application-Repository/packages"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"; name="${GITHUB_REPOSITORY#*/}"; name="${name,,}"
+          scope=users; [ "$OWNER_TYPE" = Organization ] && scope=orgs
+          hint="give this repository the Admin role on the package (package settings → Manage Actions access)"
+          for pkg in "$name" "$name-middleware" "$name-pi5"; do
+            api="/$scope/$owner/packages/container/$pkg/versions"
+            # latest is a multi-arch index: keep the index and every manifest it lists (one per platform, attestations)
+            index=$(docker buildx imagetools inspect "ghcr.io/$owner/$pkg:latest" --format '{{json .Manifest}}' | jq -r .digest)
+            [[ "$index" == sha256:* ]] || { echo "::error::cannot read $pkg:latest; nothing deleted"; exit 1; }
+            keep=$(echo "$index"; docker buildx imagetools inspect --raw "ghcr.io/$owner/$pkg:latest" | jq -r '.manifests[]?.digest')
+            versions=$(gh api --paginate "$api" --jq '.[] | "\(.id) \(.name)"') \
+              || { echo "::error::cannot list the versions of $pkg: $hint"; exit 1; }
+            # safety: never delete anything unless latest is found among the versions
+            grep -qF " $index" <<<"$versions" \
+              || { echo "::error::$pkg:latest ($index) is not among its package versions; nothing deleted"; exit 1; }
+            n=0
+            while read -r id digest; do
+              grep -qxF "$digest" <<<"$keep" && continue
+              gh api -X DELETE "$api/$id" --silent </dev/null || { echo "::error::cannot delete version $id of $pkg: $hint"; exit 1; }
+              n=$((n + 1))
+            done <<<"$versions"
+            echo "$pkg: kept latest ($index, $(wc -l <<<"$keep") manifests), deleted $n older version(s)"
+          done

@@ -1,0 +1,188 @@
+{% from "macros.html" import field, modal_close %}
+
+{# ── Sensor: add / edit ── #}
+<dialog class="modal" x-data="sensorForm">
+    <div class="modal-box max-w-lg">
+        {{ modal_close() }}
+        <form @submit.prevent="save">
+            <h3 class="text-lg font-semibold" x-text="title"></h3>
+            <div role="alert" class="alert alert-error alert-soft mt-3 text-sm" x-show="error" x-text="error" x-cloak></div>
+            <div class="grid gap-x-4 sm:grid-cols-2">
+                {% call field('Name') %}<input class="input w-full" x-model="form.name" required maxlength="100" placeholder="North corner">{% endcall %}
+                {% call field('LoRa node ID', 'Same as node_id in the node\'s sensor_config.json') %}<input class="input w-full font-mono" x-model="form.node_id" maxlength="16" pattern="[A-Za-z0-9_.\-]{1,16}" placeholder="sensor_01" spellcheck="false">{% endcall %}
+                {% call field('Type') %}
+                <select class="select w-full" x-model="form.sensor_type">
+                    <template x-for="t in types" :key="t[0]"><option :value="t[0]" x-text="t[1]"></option></template>
+                </select>
+                {% endcall %}
+                {% call field('Zone') %}<input class="input w-full" x-model="form.field_zone" maxlength="100" placeholder="Field A">{% endcall %}
+                {% call field('Latitude') %}<input class="input w-full font-mono" type="number" step="any" min="-90" max="90" x-model.number="form.latitude" required>{% endcall %}
+                {% call field('Longitude') %}<input class="input w-full font-mono" type="number" step="any" min="-180" max="180" x-model.number="form.longitude" required>{% endcall %}
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm mt-1" @click="useMapCenter"><i class="fa-solid fa-crosshairs"></i>Use the map centre</button>
+            <div class="modal-action">
+                <button type="button" class="btn btn-ghost" @click="close">Cancel</button>
+                <button class="btn btn-primary" :disabled="saving"><span class="loading loading-spinner loading-sm" x-show="saving" x-cloak></span>Save</button>
+            </div>
+        </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{# ── Drone: register / edit ── #}
+<dialog class="modal" x-data="uavForm">
+    <div class="modal-box max-w-md">
+        {{ modal_close() }}
+        <form @submit.prevent="save">
+            <h3 class="text-lg font-semibold" x-text="title"></h3>
+            <div role="alert" class="alert alert-error alert-soft mt-3 text-sm" x-show="error" x-text="error" x-cloak></div>
+            {% call field('Name') %}<input class="input w-full" x-model="form.name" required maxlength="100" placeholder="Survey copter 2">{% endcall %}
+            {% call field('MAVLink system ID', 'SYSID_THISMAV of the autopilot, also UAV_SYSID of its Pi 5. Its MAVLink arrives on UDP port base + ID.') %}<input class="input w-full font-mono" type="number" min="1" max="250" x-model.number="form.mavlink_sysid" required placeholder="2">{% endcall %}
+            {% call field('Model') %}<input class="input w-full" x-model="form.model" maxlength="100" placeholder="ArduCopter">{% endcall %}
+            <div class="modal-action">
+                <button type="button" class="btn btn-ghost" @click="close">Cancel</button>
+                <button class="btn btn-primary" :disabled="saving"><span class="loading loading-spinner loading-sm" x-show="saving" x-cloak></span>Save</button>
+            </div>
+        </form>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{# ── Mission wizard ── #}
+<dialog class="modal" x-data="missionForm" data-altitude="{{ config.MISSION_ALTITUDE_M }}"
+        data-min="{{ config.MISSION_ALTITUDE_MIN_M }}" data-max="{{ config.MISSION_ALTITUDE_MAX_M }}">
+    <div class="modal-box max-w-2xl">
+        {{ modal_close() }}
+        <h3 class="text-lg font-semibold" x-text="title"></h3>
+        <ul class="steps steps-horizontal mt-4 w-full text-xs">
+            <template x-for="(s, i) in steps" :key="s"><li class="step" :class="stepClass(i)" x-text="s"></li></template>
+        </ul>
+        <div role="alert" class="alert alert-warning alert-soft mt-4 text-sm" x-show="error" x-text="error" x-cloak></div>
+
+        <div class="mt-2 min-h-64">
+            <div x-show="step === 1">
+                {% call field('Mission name') %}<input class="input w-full" x-model="form.name" maxlength="100" placeholder="Morning collection, field A">{% endcall %}
+                <div class="grid gap-x-4 sm:grid-cols-2">
+                    {% call field('Altitude (m)', 'EU open category: ' ~ config.MISSION_ALTITUDE_MIN_M ~ '-' ~ config.MISSION_ALTITUDE_MAX_M ~ ' m') %}<input class="input w-full" type="number" x-model.number="form.altitude">{% endcall %}
+                    {% call field('Priority') %}
+                    <select class="select w-full" x-model="form.priority"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+                    {% endcall %}
+                </div>
+                {% call field('Notes') %}<textarea class="textarea w-full" rows="2" x-model="form.notes" maxlength="1000"></textarea>{% endcall %}
+            </div>
+
+            <div class="mt-3 space-y-2" x-show="step === 2" x-cloak>
+                <template x-for="u in uavs" :key="u.id">
+                    <label class="flex cursor-pointer items-center gap-3 rounded-box border border-base-300 p-3 hover:bg-base-200" :class="form.uav_id === u.id ? 'border-primary bg-primary/5' : ''">
+                        <input type="radio" class="radio radio-primary radio-sm" name="mission-uav" :value="u.id" x-model.number="form.uav_id">
+                        <div class="flex-1"><p class="font-medium" x-text="u.name"></p><p class="text-xs text-base-content/60" x-text="'SYSID ' + u.mavlink_sysid + ' · ' + (u.live ? u.live.mode + ' · ' + num(u.battery_level, 0, '%') : 'no link')"></p></div>
+                        <span class="badge badge-sm badge-soft" :class="u.is_connected ? 'badge-success' : 'badge-ghost'" x-text="u.is_connected ? 'connected' : 'offline'"></span>
+                    </label>
+                </template>
+                <p class="py-6 text-center text-sm text-base-content/50" x-show="uavs.length === 0">No drones registered</p>
+            </div>
+
+            <div class="mt-3" x-show="step === 3" x-cloak>
+                <label class="label mb-2 cursor-pointer gap-2 text-sm"><input type="checkbox" class="checkbox checkbox-sm" :checked="allSelected" @change="toggleAll">Select every sensor with a node ID</label>
+                <div class="grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2">
+                    <template x-for="s in sensors" :key="s.id">
+                        <label class="flex cursor-pointer items-center gap-3 rounded-box border border-base-300 p-2.5 hover:bg-base-200" :class="s.node_id ? '' : 'opacity-50'">
+                            <input type="checkbox" class="checkbox checkbox-primary checkbox-sm" :value="s.id" x-model.number="form.target_sensor_ids" :disabled="!s.node_id">
+                            <div class="min-w-0"><p class="truncate text-sm font-medium" x-text="s.name"></p><p class="font-mono text-xs text-base-content/60" x-text="s.node_id || 'no node ID'"></p></div>
+                        </label>
+                    </template>
+                </div>
+            </div>
+
+            <div class="mt-4" x-show="step === 4" x-cloak>
+                <ul class="divide-y divide-base-200 rounded-box border border-base-300 text-sm">
+                    <li class="flex justify-between p-3"><span class="text-base-content/60">Mission</span><span class="font-medium" x-text="form.name"></span></li>
+                    <li class="flex justify-between p-3"><span class="text-base-content/60">Drone</span><span class="font-medium" x-text="uavName"></span></li>
+                    <li class="flex justify-between p-3"><span class="text-base-content/60">Sensors</span><span class="font-medium" x-text="plural(form.target_sensor_ids.length, 'sensor')"></span></li>
+                    <li class="flex justify-between p-3"><span class="text-base-content/60">Altitude · priority</span><span class="font-medium" x-text="form.altitude + ' m · ' + form.priority"></span></li>
+                </ul>
+                <p class="mt-3 text-xs text-base-content/60">The route is planned as a closed tour from the drone's launch point (nearest neighbour + 2-opt).
+                    Before take-off the drone checks GPS, battery and that its battery covers this route.</p>
+            </div>
+        </div>
+
+        <div class="modal-action justify-between">
+            <button class="btn btn-ghost" :disabled="step === 1" @click="back"><i class="fa-solid fa-arrow-left"></i>Back</button>
+            <button class="btn btn-primary" :disabled="saving" @click="next">
+                <span class="loading loading-spinner loading-sm" x-show="saving" x-cloak></span>
+                <span x-text="last ? (id ? 'Save mission' : 'Create mission') : 'Next'"></span><i class="fa-solid fa-arrow-right" x-show="!last"></i>
+            </button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{# ── Mission details ── #}
+<dialog class="modal" x-data="missionDetail">
+    <div class="modal-box max-w-3xl">
+        {{ modal_close() }}
+        <template x-if="mission">
+            <div>
+                <div class="flex flex-wrap items-center gap-2 pr-8">
+                    <h3 class="text-lg font-semibold" x-text="mission.name"></h3>
+                    <span class="badge badge-soft" :class="missionBadge(mission.status)" x-text="label(mission.status)"></span>
+                </div>
+                <div role="alert" class="alert alert-error alert-soft mt-3 text-sm" x-show="mission.failure_reason" x-text="mission.failure_reason"></div>
+                <div class="stats stats-vertical mt-4 w-full border border-base-300 sm:stats-horizontal">
+                    <div class="stat px-4 py-2"><div class="stat-title text-xs">Collected</div><div class="stat-value text-xl" x-text="mission.sensors_targeted ? (mission.sensors_ok || 0) + ' / ' + mission.sensors_targeted : '—'"></div></div>
+                    <div class="stat px-4 py-2"><div class="stat-title text-xs">Route</div><div class="stat-value text-xl" x-text="num(mission.total_distance_km, 2, ' km')"></div><div class="stat-desc" x-text="num(mission.coverage_area_ha, 2, ' ha covered')"></div></div>
+                    <div class="stat px-4 py-2"><div class="stat-title text-xs">Altitude</div><div class="stat-value text-xl" x-text="mission.altitude + ' m'"></div></div>
+                    <div class="stat px-4 py-2"><div class="stat-title text-xs">Interventions</div><div class="stat-value text-xl" x-text="mission.interventions || 0"></div></div>
+                </div>
+
+                <h4 class="mt-5 mb-2 text-sm font-semibold">Collection (one LoRa session per sensor visit)</h4>
+                <div class="overflow-x-auto">
+                    <table class="table table-xs">
+                        <thead><tr><th>Node</th><th>Result</th><th>WAKE attempts</th><th>Records</th><th>RSSI · SNR</th><th>Time</th></tr></thead>
+                        <tbody>
+                            <template x-for="s in sessions" :key="s.id">
+                                <tr><td class="font-mono" x-text="s.node_id"></td><td><span class="badge badge-xs badge-soft" :class="sessionBadge(s.status)" x-text="label(s.status)"></span></td>
+                                    <td x-text="s.attempts"></td><td x-text="s.records"></td><td class="font-mono" x-text="num(s.rssi, 0, ' dBm') + ' · ' + num(s.snr, 1, ' dB')"></td><td x-text="time(s.finished_at)"></td></tr>
+                            </template>
+                        </tbody>
+                    </table>
+                    <p class="py-3 text-center text-xs text-base-content/50" x-show="sessions.length === 0">No sensor visits recorded yet</p>
+                </div>
+
+                <h4 class="mt-5 mb-2 text-sm font-semibold">Route</h4>
+                <ol class="space-y-1 text-sm">
+                    <template x-for="(p, i) in route" :key="i">
+                        <li class="flex items-center gap-2"><span class="badge badge-sm" :class="i === 0 ? 'badge-accent' : 'badge-ghost'" x-text="i === 0 ? 'home' : i"></span><span x-text="p.name"></span><span class="font-mono text-xs text-base-content/60" x-text="p.node_id || ''"></span><span class="ml-auto font-mono text-xs text-base-content/60" x-text="coords(p.latitude, p.longitude)"></span></li>
+                    </template>
+                </ol>
+                <p class="mt-4 text-sm text-base-content/70" x-show="mission.notes" x-text="mission.notes"></p>
+                <div class="modal-action">
+                    <button class="btn btn-ghost" x-show="editable" @click="edit"><i class="fa-solid fa-pen"></i>Edit</button>
+                    <form method="dialog"><button class="btn">Close</button></form>
+                </div>
+            </div>
+        </template>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+{# ── Sensor readings ── #}
+<dialog class="modal" x-data="sensorReadings">
+    <div class="modal-box max-w-2xl">
+        {{ modal_close() }}
+        <h3 class="text-lg font-semibold" x-text="sensor ? 'Readings: ' + sensor.name : 'Readings'"></h3>
+        <div class="mt-3 max-h-[60vh] overflow-auto">
+            <table class="table table-sm table-pin-rows">
+                <thead><tr><th>Time</th><th>Temperature</th><th>Humidity</th><th>Pressure</th><th>Quality</th></tr></thead>
+                <tbody>
+                    <template x-for="r in rows" :key="r.id">
+                        <tr><td class="whitespace-nowrap text-xs" x-text="dateTime(r.recorded_at)"></td><td x-text="num(r.temperature, 2, ' °C')"></td><td x-text="num(r.humidity, 1, ' %')"></td><td x-text="num(r.pressure, 1, ' hPa')"></td>
+                            <td><span class="badge badge-xs badge-soft" :class="qualityBadge(r.quality)" :title="r.flags || ''" x-text="r.quality"></span></td></tr>
+                    </template>
+                </tbody>
+            </table>
+            <p class="py-6 text-center text-sm text-base-content/50" x-show="rows.length === 0">No readings yet</p>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

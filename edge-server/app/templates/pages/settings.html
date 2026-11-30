@@ -1,0 +1,39 @@
+{% extends "layout.html" %}
+{% from "macros.html" import card_title, field %}
+{% block title %}Settings{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block subheading %}Profile, password and appearance{% endblock %}
+
+{% block content %}
+<div class="mx-auto grid max-w-5xl gap-4 lg:grid-cols-2" x-data="settingsPage">
+    <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <form class="card-body p-5" @submit.prevent="saveProfile">
+            {{ card_title('fa-user', 'Profile') }}
+            {% call field('Name') %}<input class="input w-full" x-model="profile.name" maxlength="100" required>{% endcall %}
+            {% call field('Email') %}<input class="input w-full" type="email" x-model="profile.email" required>{% endcall %}
+            <div class="card-actions mt-3"><button class="btn btn-primary">Save profile</button></div>
+        </form>
+    </section>
+
+    <div class="space-y-4">
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+            <form class="card-body p-5" @submit.prevent="savePassword">
+                {{ card_title('fa-lock', 'Password') }}
+                {% call field('Current password') %}<input class="input w-full" type="password" x-model="password.current_password" autocomplete="current-password" required>{% endcall %}
+                {% call field('New password', 'At least 6 characters') %}<input class="input w-full" type="password" x-model="password.new_password" minlength="6" autocomplete="new-password" required>{% endcall %}
+                <div class="card-actions mt-3"><button class="btn btn-primary">Change password</button></div>
+            </form>
+        </section>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+            <div class="card-body p-5">
+                {{ card_title('fa-palette', 'Appearance') }}
+                <div class="join mt-2">
+                    <button class="btn join-item" :class="theme === 'light' ? 'btn-primary' : ''" @click="setTheme('light')"><i class="fa-regular fa-sun"></i>Light</button>
+                    <button class="btn join-item" :class="theme === 'dark' ? 'btn-primary' : ''" @click="setTheme('dark')"><i class="fa-regular fa-moon"></i>Dark</button>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

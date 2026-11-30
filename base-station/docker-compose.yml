@@ -1,0 +1,13 @@
+# Base station by the satellite terminal: the AgriDrone middleware. docker compose up -d --build builds it here;
+# docker compose pull && docker compose up -d runs the image CI built.
+services:
+  middleware:
+    image: ${IMAGE}
+    build: .
+    restart: unless-stopped
+    network_mode: host            # bridges post to <this-host>:RELAY_PORT, drones' MAVLink arrives on UDP 14550+N
+    volumes:
+      - middleware-data:/data     # store-and-forward queue for the satellite link
+
+volumes:
+  middleware-data:
